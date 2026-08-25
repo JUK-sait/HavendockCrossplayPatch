@@ -2,7 +2,6 @@
 chcp 65001 >nul
 setlocal
 set "HD_UPDATE_BATCH=%~f0"
-set "HD_GAME_PATH=%~1"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$content=[IO.File]::ReadAllText($env:HD_UPDATE_BATCH);$marker=('# POWERSHELL'+'_START');$index=$content.LastIndexOf($marker);if($index -lt 0){throw 'Updater payload was not found.'};Invoke-Expression $content.Substring($index+$marker.Length)"
 set "EXIT_CODE=%ERRORLEVEL%"
 if not "%EXIT_CODE%"=="0" (
@@ -23,28 +22,12 @@ $releaseApi = 'https://api.github.com/repos/JUK-sait/HavendockCrossplayPatch/rel
 $headers = @{ 'User-Agent' = 'HavendockCrossplayPatch-Updater' }
 $temporaryRoot = Join-Path ([IO.Path]::GetTempPath()) ('HavendockPatchUpdate-' + [guid]::NewGuid().ToString('N'))
 
-function Resolve-HavendockRoot {
-    $updaterRoot = Split-Path -Parent $env:HD_UPDATE_BATCH
-    $candidates = @(
-        $env:HD_GAME_PATH,
-        $updaterRoot,
-        (Split-Path -Parent $updaterRoot),
-        'C:\Program Files (x86)\Steam\steamapps\common\Havendock',
-        'C:\Program Files\Epic Games\HavendockDadFH'
-    )
-    foreach ($candidate in $candidates) {
-        if ([string]::IsNullOrWhiteSpace($candidate)) {
-            continue
-        }
-        if ((Test-Path -LiteralPath (Join-Path $candidate 'Havendock.exe')) -and
-            (Test-Path -LiteralPath (Join-Path $candidate 'Havendock_Data\Managed\YYZAssembly.dll'))) {
-            return (Resolve-Path -LiteralPath $candidate).Path
-        }
-    }
-    throw 'Havendockが見つかりません。バッチをゲームフォルダーに置くか、ゲームフォルダーを第1引数に指定してください。'
+$gameRoot = Split-Path -Parent $env:HD_UPDATE_BATCH
+if (-not (Test-Path -LiteralPath (Join-Path $gameRoot 'Havendock.exe')) -or
+    -not (Test-Path -LiteralPath (Join-Path $gameRoot 'Havendock_Data\Managed\YYZAssembly.dll'))) {
+    throw 'このバッチをHavendock.exeと同じゲーム先頭フォルダーへ置いてください。'
 }
-
-$gameRoot = Resolve-HavendockRoot
+$gameRoot = (Resolve-Path -LiteralPath $gameRoot).Path
 New-Item -ItemType Directory -Path $temporaryRoot | Out-Null
 try {
     Write-Output 'GitHubから最新Releaseを確認しています。'
