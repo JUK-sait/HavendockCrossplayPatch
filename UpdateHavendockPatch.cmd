@@ -22,6 +22,24 @@ $releaseApi = 'https://api.github.com/repos/JUK-sait/HavendockCrossplayPatch/rel
 $headers = @{ 'User-Agent' = 'HavendockCrossplayPatch-Updater' }
 $temporaryRoot = Join-Path ([IO.Path]::GetTempPath()) ('HavendockPatchUpdate-' + [guid]::NewGuid().ToString('N'))
 
+function Get-Sha256 {
+    param([Parameter(Mandatory = $true)][string]$Path)
+
+    $sha256 = [Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [IO.File]::OpenRead($Path)
+        try {
+            return ([BitConverter]::ToString($sha256.ComputeHash($stream))).Replace('-', '')
+        }
+        finally {
+            $stream.Dispose()
+        }
+    }
+    finally {
+        $sha256.Dispose()
+    }
+}
+
 $gameRoot = Split-Path -Parent $env:HD_UPDATE_BATCH
 if (-not (Test-Path -LiteralPath (Join-Path $gameRoot 'Havendock.exe')) -or
     -not (Test-Path -LiteralPath (Join-Path $gameRoot 'Havendock_Data\Managed\YYZAssembly.dll'))) {
@@ -54,13 +72,14 @@ try {
         throw 'SHA-256ファイルの形式が不正です。'
     }
     $expectedHash = $Matches.Hash.ToUpperInvariant()
-    $actualHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash
+    $actualHash = Get-Sha256 -Path $zipPath
     if ($actualHash -ne $expectedHash) {
         throw 'ダウンロードしたZIPのSHA-256が一致しません。適用を中止します。'
     }
 
     $extractPath = Join-Path $temporaryRoot 'Extracted'
-    Expand-Archive -LiteralPath $zipPath -DestinationPath $extractPath
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $extractPath)
     $installers = @(Get-ChildItem -LiteralPath $extractPath -Recurse -File -Filter 'HavendockCrossplayPatch.ps1')
     if ($installers.Count -ne 1) {
         throw 'ZIP内のインストーラーを一意に特定できません。'
